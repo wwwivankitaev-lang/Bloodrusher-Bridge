@@ -72,7 +72,7 @@ def register_dev_tools(mcp, run_ssh, project_path_getter):
         parsed = urlsplit(url)
         if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
             raise ValueError("Укажите полный HTTP(S) URL без логина и пароля.")
-        if any(ch in url for ch in ("\\n", "\\r", "\\x00")):
+        if any(ch in url for ch in ("\n", "\r", "\x00")):
             raise ValueError("URL содержит недопустимые символы.")
         target = shlex.quote(url)
         cmd = (
@@ -80,6 +80,6 @@ def register_dev_tools(mcp, run_ssh, project_path_getter):
             "--max-redirs 0 --output /dev/null --write-out '%{http_code}' "
             f"{target}); rc=$?; "
             f'printf "http_status=%s\\ncurl_exit=%s\\nexpected_status={expected_status}\\n" "$status" "$rc"; '
-            f"test \\"$rc\\" -eq 0 && test \\"$status\\" = {expected_status}"
+            f'test "$rc" -eq 0 && test "$status" = {expected_status}'
         )
         return run_ssh(cmd, timeout=20)[:5000]
