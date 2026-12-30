@@ -26,7 +26,7 @@ class DatabaseToolsTests(unittest.TestCase):
         self.assertIn("SELECT id FROM users", self.calls[0])
 
     def test_rejects_mutations_and_multiple_statements(self):
-        for sql in ("DELETE FROM users", "SELECT 1; DROP TABLE users", "SELECT pg_sleep(10)"):
+        for sql in ("DELETE FROM users", "SELECT 1; DROP TABLE users", "SELECT pg_sleep(10)", "SELECT pg_terminate_backend(1)"):
             with self.subTest(sql=sql), self.assertRaises(ValueError):
                 self.mcp.tools["postgres_read_query"](sql)
 
