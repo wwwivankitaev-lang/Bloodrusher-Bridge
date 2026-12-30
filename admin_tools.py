@@ -116,3 +116,5 @@ def register_admin_tools(mcp, run_ssh, project_path_getter, app_dir):
             return "Операция отсутствует или уже завершена."
         audit("CANCELLED", operation_id, item["digest"])
         return "Операция отменена и не выполнялась."
+
+    return prepare_admin_operation
