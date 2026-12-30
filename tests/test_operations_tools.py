@@ -49,6 +49,18 @@ class OperationsToolsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.mcp.tools["prepare_git_action"]("commit")
 
+    def test_git_commit_excludes_secret_paths(self):
+        self.mcp.tools["prepare_git_action"]("commit", message="test")
+        command = self.prepared[0][0]
+        self.assertIn("!.env", command)
+        self.assertIn("!.db_password", command)
+
+    def test_backup_restore_is_prepared_and_rejects_path(self):
+        self.mcp.tools["prepare_backup_restore"]("snapshot.tar.gz")
+        self.assertIn("tar --no-same-owner", self.prepared[0][0])
+        with self.assertRaises(ValueError):
+            self.mcp.tools["prepare_backup_restore"]("../snapshot.tar.gz")
+
 
 if __name__ == "__main__":
     unittest.main()
