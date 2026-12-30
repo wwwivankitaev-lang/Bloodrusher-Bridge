@@ -119,6 +119,29 @@ def register_operations_tools(mcp, prepare_operation, project_path_getter):
         )
         return prepare(command, f"Создание резервной копии проекта: {backup_name}")
 
+
+    @mcp.tool()
+    def prepare_backup_restore(backup_filename: str) -> str:
+        """Подготавливает восстановление проекта из архива .bridge-backups. Перед восстановлением создаёт дополнительную текущую копию. Требует явного согласия."""
+        if (not backup_filename or len(backup_filename) > 160
+                or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for ch in backup_filename)
+                or not backup_filename.endswith(".tar.gz")):
+            raise ValueError("Укажите только имя существующего .tar.gz архива без пути.")
+        base = str(project_path_getter()).rstrip("/")
+        backup = base + "/.bridge-backups/" + backup_filename
+        backup_dir = base + "/.bridge-backups"
+        command = (
+            f"test -f {quote(backup)} && test ! -L {quote(backup)} && "
+            f"mkdir -p {quote(backup_dir)} && "
+            f"stamp=$(date +%Y%m%d-%H%M%S) && "
+            f"tar --exclude='./.git' --exclude='./.env' --exclude='./.db_password' --exclude='./secrets' "
+            f"--exclude='./.bridge-backups' -czf {quote(backup_dir)}/pre-restore-$stamp.tar.gz -C {quote(base)} . && "
+            f"tar -tzf {quote(backup)} >/dev/null && "
+            f"tar --no-same-owner --no-same-permissions -xzf {quote(backup)} -C {quote(base)} && "
+            f"printf 'Restore completed from %s\\n' {quote(backup_filename)}"
+        )
+        return prepare(command, f"Восстановление проекта из резервной копии {backup_filename}; перед этим будет создана копия текущего состояния")
+
     @mcp.tool()
     def prepare_git_action(action: str, branch: str = "", message: str = "") -> str:
         """Подготавливает Git fetch/pull/checkout/branch/commit/push. Изменения Git требуют согласия пользователя."""
