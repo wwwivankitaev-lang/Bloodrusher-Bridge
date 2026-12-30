@@ -110,8 +110,10 @@ def run_readonly(command: str, timeout: int = 20) -> str:
             _stdin, stdout, stderr = client.exec_command(command, timeout=timeout)
             out = stdout.read().decode("utf-8", "replace")
             err = stderr.read().decode("utf-8", "replace")
+            exit_code = stdout.channel.recv_exit_status()
             if err:
-                out += "\n" + err
+                out += "\n[stderr]\n" + err
+            out += f"\n[exit_code={exit_code}]"
             return out[:20000]
         finally:
             client.close()
