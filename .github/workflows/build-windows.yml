@@ -5,6 +5,10 @@ on:
     branches: [ main, feature/full-admin-bridge ]
   workflow_dispatch:
 
+concurrency:
+  group: bridge-build-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
