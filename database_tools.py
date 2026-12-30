@@ -17,10 +17,14 @@ def register_database_tools(mcp, run_ssh):
             raise ValueError("Разрешены только SELECT и SHOW.")
         if ";" in sql or "--" in sql or "/*" in sql or "*/" in sql:
             raise ValueError("Несколько SQL-команд и комментарии запрещены.")
-        forbidden = ("PG_READ_FILE", "PG_READ_BINARY_FILE", "PG_LS_DIR", "PG_STAT_FILE",
-                     "PG_SLEEP", "DBLINK", "LO_EXPORT", "LO_IMPORT", "SET_CONFIG")
+        forbidden = (
+            "PG_", "DBLINK", "LO_", "NEXTVAL(", "SETVAL(", "SET_CONFIG(",
+            "FOR UPDATE", "FOR SHARE", "INTO OUTFILE", "COPY ",
+        )
         if any(token in upper for token in forbidden):
-            raise ValueError("Запрос содержит запрещённую функцию.")
+            raise ValueError("Запрос содержит запрещённую функцию или конструкцию.")
+        if upper.startswith("SELECT") and "(" in sql:
+            raise ValueError("В read-only SQL-инструменте вызовы функций отключены; используйте прямые запросы к таблицам.")
         if not container or len(container) > 128 or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-" for c in container):
             raise ValueError("Недопустимое имя Docker-контейнера.")
         command = (
