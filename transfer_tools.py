@@ -105,6 +105,35 @@ def register_transfer_tools(mcp, ssh_client_factory, project_path_getter):
             client.close()
 
     @mcp.tool()
+    def download_project_file_chunk(relative_path: str, offset: int = 0, length: int = 1024 * 1024) -> str:
+        """Скачивает часть большого файла по SFTP. length ограничен 1 МБ; повторяй с offset для последовательной передачи."""
+        rel = clean_relative(relative_path)
+        if offset < 0 or not 1 <= length <= 1024 * 1024:
+            raise ValueError("offset должен быть >= 0, length — от 1 байта до 1 МБ.")
+        client = ssh_client_factory()
+        try:
+            sftp = client.open_sftp()
+            try:
+                base = posixpath.normpath(project_path_getter())
+                target = checked_remote_path(sftp, base, rel, False)
+                real_target = sftp.normalize(target)
+                if posixpath.commonpath([sftp.normalize(base), real_target]) != sftp.normalize(base):
+                    raise ValueError("Путь выходит за пределы проекта.")
+                attrs = sftp.stat(target)
+                if not (attrs.st_mode & 0o170000 == 0o100000):
+                    raise ValueError("Разрешено скачивать только обычные файлы.")
+                with sftp.file(target, "rb") as stream:
+                    stream.seek(offset)
+                    data = stream.read(length)
+                return (f"FILE {rel}\\nSIZE {attrs.st_size}\\nOFFSET {offset}\\n"
+                        f"READ {len(data)}\\nEOF {str(offset + len(data) >= attrs.st_size).lower()}\\n"
+                        f"BASE64\\n{base64.b64encode(data).decode('ascii')}")
+            finally:
+                sftp.close()
+        finally:
+            client.close()
+
+    @mcp.tool()
     def download_project_file(relative_path: str) -> str:
         """Скачивает файл из каталога проекта и возвращает его содержимое в Base64. Секретные пути запрещены."""
         rel = clean_relative(relative_path)
