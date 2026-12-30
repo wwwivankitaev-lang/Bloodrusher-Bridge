@@ -212,6 +212,8 @@ class BridgeApp:
         self.start_tunnel_button.pack(side="left", padx=(12, 0))
         self.stop_tunnel_button = ttk.Button(controls, text="Остановить Tunnel", command=self.stop_tunnel, state="disabled")
         self.stop_tunnel_button.pack(side="left", padx=6)
+        self.diagnose_button = ttk.Button(frame, text="Диагностика авторизации OpenAI", command=self.diagnose_tunnel)
+        self.diagnose_button.pack(anchor="w", pady=(5, 2))
         ttk.Separator(frame).pack(fill="x", pady=9)
         ttk.Label(frame, text="Локальный MCP: http://127.0.0.1:8765/mcp").pack(anchor="w")
         ttk.Label(frame, text="Tunnel ID уже задан для созданного туннеля. Для запуска нужен отдельный Runtime API Key с правами Tunnels Read + Use. Входящие порты VPS открывать не требуется.", wraplength=700).pack(anchor="w", pady=(5, 0))
@@ -306,6 +308,10 @@ class BridgeApp:
             if not self.start_mcp():
                 return
             env = os.environ.copy()
+            # Force the daemon to use only the dedicated runtime key entered in this app.
+            # Do not let inherited admin or generic API keys shadow the intended credential.
+            env.pop("OPENAI_ADMIN_KEY", None)
+            env.pop("OPENAI_API_KEY", None)
             env["CONTROL_PLANE_API_KEY"] = api_key
             env["CONTROL_PLANE_TUNNEL_ID"] = config["tunnel_id"]
             env["MCP_SERVER_URL"] = "http://127.0.0.1:8765/mcp"
@@ -339,12 +345,85 @@ class BridgeApp:
         try:
             with urllib.request.urlopen("http://127.0.0.1:8080/readyz", timeout=2) as response:
                 if response.status == 200:
-                    self.status.set("Tunnel READY: OpenAI Secure MCP Tunnel готов принимать запросы.")
+                    self.status.set("Локальный Tunnel Client готов (/readyz=200). Авторизация OpenAI ещё не подтверждена — запустите диагностику.")
                     return
         except Exception:
             pass
         self.status.set("Tunnel-client работает, ожидание готовности… Журнал: " + str(LOG_PATH))
         self.root.after(3000, self.check_tunnel_ready)
+
+    def diagnose_tunnel(self):
+        if not self.save():
+            return
+        api_key = self.runtime_key_var.get().strip()
+        tunnel_id = self.tunnel_id_var.get().strip()
+        if not api_key:
+            messagebox.showerror("Нужен Runtime API Key", "Введите Runtime API Key с разрешениями Tunnels Read + Use.")
+            return
+        try:
+            client_path = tunnel_client_path()
+        except Exception as exc:
+            messagebox.showerror("Tunnel Client не найден", str(exc))
+            return
+
+        self.diagnose_button.configure(state="disabled")
+        self.status.set("Проверяю локальную конфигурацию и доступ к метаданным туннеля…")
+
+        def worker():
+            env = os.environ.copy()
+            # admin tunnels get must not silently select an inherited admin key.
+            env.pop("OPENAI_ADMIN_KEY", None)
+            env.pop("OPENAI_API_KEY", None)
+            env["CONTROL_PLANE_API_KEY"] = api_key
+            env["CONTROL_PLANE_TUNNEL_ID"] = tunnel_id
+            checks = [
+                ("Локальная предварительная проверка", ["doctor", "--explain"]),
+                ("Чтение метаданных туннеля именно Runtime API Key", ["admin", "--json", "tunnels", "get", tunnel_id]),
+            ]
+            report = ["BLOODRUSHER BRIDGE — ДИАГНОСТИКА OPENAI TUNNEL", f"Tunnel ID: {tunnel_id}",
+                      "Секреты из вывода удаляются. OPENAI_ADMIN_KEY и OPENAI_API_KEY для тестов отключены."]
+            for title, args in checks:
+                report.extend(["", "=" * 68, title, "$ tunnel-client " + " ".join(args)])
+                try:
+                    result = subprocess.run(
+                        [str(client_path), *args], cwd=str(APP_DIR), env=env,
+                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                        text=True, encoding="utf-8", errors="replace", timeout=40,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                    output = (result.stdout or "").replace(api_key, "[СКРЫТЫЙ RUNTIME API KEY]").strip()
+                    report.append(f"Код завершения: {result.returncode}")
+                    report.append(output[:16000] if output else "(команда не вернула текст)")
+                except subprocess.TimeoutExpired:
+                    report.append("ПРЕВЫШЕНО ВРЕМЯ ОЖИДАНИЯ: 40 секунд.")
+                except Exception as exc:
+                    report.append("ОШИБКА ЗАПУСКА: " + str(exc))
+            report.extend(["", "=" * 68,
+                "Интерпретация:",
+                "• doctor проверяет локальную конфигурацию, наличие ключа и доступность MCP/health.",
+                "• admin tunnels get проверяет чтение метаданных с CONTROL_PLANE_API_KEY.",
+                "• Если get успешен, а run продолжает получать 401/403 — отдельно проверяем Tunnels Use у ключа и Use у организации/workspace, к которому привязан туннель."])
+            final_report = "\\n".join(report)
+            self.root.after(0, lambda: self.show_diagnostic_report(final_report))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def show_diagnostic_report(self, report: str):
+        self.diagnose_button.configure(state="normal")
+        self.status.set("Диагностика завершена. Изучите подробный отчёт.")
+        window = tk.Toplevel(self.root)
+        window.title("Диагностика OpenAI Secure MCP Tunnel")
+        window.geometry("850x650")
+        window.minsize(650, 450)
+        area = tk.Text(window, wrap="word", font=("Consolas", 9), padx=10, pady=10)
+        scrollbar = ttk.Scrollbar(window, orient="vertical", command=area.yview)
+        area.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side="right", fill="y")
+        area.pack(side="left", fill="both", expand=True)
+        area.insert("1.0", report)
+        area.configure(state="disabled")
+        footer = ttk.Frame(window, padding=8)
+        footer.pack(side="bottom", fill="x")
+        ttk.Button(footer, text="Закрыть", command=window.destroy).pack(side="right")
 
     def stop_tunnel(self):
         if self.tunnel_process and self.tunnel_process.poll() is None:
