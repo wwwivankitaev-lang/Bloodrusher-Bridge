@@ -118,19 +118,23 @@ def run_readonly(command: str, timeout: int = 20) -> str:
             limit = 20000
             while True:
                 progressed = False
-                while channel.recv_ready() and out_size < limit:
-                    chunk = channel.recv(min(4096, limit - out_size))
+                while channel.recv_ready():
+                    chunk = channel.recv(4096)
                     if not chunk:
                         break
-                    out_chunks.append(chunk)
-                    out_size += len(chunk)
+                    room = max(0, limit - out_size)
+                    if room:
+                        out_chunks.append(chunk[:room])
+                        out_size += min(room, len(chunk))
                     progressed = True
-                while channel.recv_stderr_ready() and err_size < limit:
-                    chunk = channel.recv_stderr(min(4096, limit - err_size))
+                while channel.recv_stderr_ready():
+                    chunk = channel.recv_stderr(4096)
                     if not chunk:
                         break
-                    err_chunks.append(chunk)
-                    err_size += len(chunk)
+                    room = max(0, limit - err_size)
+                    if room:
+                        err_chunks.append(chunk[:room])
+                        err_size += min(room, len(chunk))
                     progressed = True
                 if channel.exit_status_ready() and not channel.recv_ready() and not channel.recv_stderr_ready():
                     break
