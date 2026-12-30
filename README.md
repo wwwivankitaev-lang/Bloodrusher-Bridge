@@ -1,36 +1,41 @@
 # Bloodrusher Bridge
 
-Windows desktop prototype that exposes a small read-only MCP interface and connects to a VPS over SSH using a private key.
+Windows desktop app that connects to a private FirstVDS VPS over SSH and exposes a read-only MCP server to OpenAI through the official Secure MCP Tunnel client.
 
-## Current prototype
+## Included
 
-- Desktop settings window (host, SSH user/port, private key path, project directory).
+- Windows control panel for VPS SSH settings.
 - SSH connectivity test.
-- MCP Streamable HTTP server at `http://127.0.0.1:8765/mcp`.
-- Read-only tools: `server_status`, `service_status`, `list_project_files`, `read_project_file`.
-- GitHub Actions builds a Windows executable.
+- Local MCP Streamable HTTP server at http://127.0.0.1:8765/mcp.
+- Read-only tools: server_status, service_status, list_project_files, read_project_file.
+- Official OpenAI tunnel-client bundled from the latest Windows amd64 release.
+- Tunnel ID field and locally protected Runtime API Key entry.
+- Runtime API Key is protected with Windows DPAPI and is never written to config.json or Git.
 
-## Important connection limitation
+## First-time setup
 
-The app running on Windows does **not** automatically make it available to this ChatGPT conversation. ChatGPT must support adding a custom remote MCP app for the account/workspace, and the endpoint must be reachable through a secure HTTPS tunnel. Localhost is intentionally the default. Do not expose port 8765 directly to the public internet.
+1. Create a Secure MCP Tunnel in OpenAI Platform and associate it with the target ChatGPT workspace.
+2. Create a separate Runtime API Key with Tunnels Read + Use permission. Do not use an Admin API Key.
+3. Launch Bloodrusher Bridge.
+4. Enter VPS SSH details and the private SSH key path.
+5. Confirm the prefilled Tunnel ID matches the ID shown in Platform.
+6. Paste the Runtime API Key into the masked field and click Save Settings.
+7. Click Test SSH.
+8. Click Start Tunnel. This starts the local MCP server and official tunnel-client process.
+9. Keep Bloodrusher Bridge running while using the custom MCP server in ChatGPT.
+
+The tunnel client receives CONTROL_PLANE_API_KEY, CONTROL_PLANE_TUNNEL_ID, and MCP_SERVER_URL=http://127.0.0.1:8765/mcp through its process environment. The key is not passed as a command-line argument. Windows DPAPI protects the locally saved copy.
+
+## ChatGPT setup
+
+In ChatGPT's Add custom MCP server flow, choose Tunnel, enter/select the same tunnel ID, configure the authentication method required by the current ChatGPT UI, accept the risk acknowledgement, and create the app. Keep the desktop app and tunnel process running for tool calls.
+
+## Security scope
+
+The MCP tools in this build are read-only. They can inspect server status, systemd service status, and project files. They cannot write files, install software, run arbitrary shell commands, or change services. Add write capabilities only after implementing explicit command allowlists, per-operation confirmation, and audit logging.
+
+Do not share the Runtime API Key, SSH private key, or any secret in chat, screenshots, GitHub, or issue reports. If a key is exposed, revoke it and create a replacement.
 
 ## Build
 
-GitHub Actions runs on every push to `main`. Download the `Bloodrusher-Bridge-Windows` artifact from the workflow run.
-
-To build locally:
-
-```powershell
-py -m venv .venv
-.venv\\Scripts\\Activate.ps1
-pip install -r requirements.txt
-pyinstaller --noconfirm --clean --onefile --windowed --name BloodrusherBridge bridge.py
-```
-
-Output: `dist\\BloodrusherBridge.exe`.
-
-## SSH security
-
-Use a dedicated non-root SSH account and a key restricted to the required read-only operations. The client rejects unknown host keys; add the VPS host key to the Windows user's SSH known_hosts through a trusted verification process before testing.
-
-The first version intentionally does not offer arbitrary shell execution, file writes, package installation, or service control. Those capabilities require a separate permission model, command allowlist, audit log, and confirmation flow.
+GitHub Actions downloads the official latest Windows amd64 tunnel-client release from openai/tunnel-client, bundles it, and builds BloodrusherBridge.exe.
