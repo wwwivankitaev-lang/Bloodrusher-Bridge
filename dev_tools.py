@@ -45,11 +45,11 @@ def register_dev_tools(mcp, run_ssh, project_path_getter):
         if action not in ("build", "test"):
             raise ValueError("action должен быть build или test.")
         commands = {
-            ("python", "test"): "if [ -f pyproject.toml ] || [ -d tests ]; then python3 -m unittest discover -s tests -v; else python3 -m compileall -q .; fi",
+            ("python", "test"): "if [ -d tests ]; then python3 -m unittest discover -s tests -v; else python3 -m compileall -q .; fi",
             ("python", "build"): "python3 -m compileall -q .",
             ("dotnet", "test"): "dotnet test --no-restore",
             ("dotnet", "build"): "dotnet build --no-restore",
-            ("node", "test"): "npm test -- --runInBand",
+            ("node", "test"): "npm test",
             ("node", "build"): "npm run build",
             ("maven", "test"): "mvn -B test",
             ("maven", "build"): "mvn -B package -DskipTests",
