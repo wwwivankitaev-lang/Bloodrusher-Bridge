@@ -77,11 +77,19 @@ def register_transfer_tools(mcp, ssh_client_factory, project_path_getter):
                     sftp.lstat(target)
                     backup_dir = posixpath.join(base, ".bridge-backups")
                     try:
+                        backup_attrs = sftp.lstat(backup_dir)
+                        if backup_attrs.st_mode & 0o170000 == 0o120000 or not (backup_attrs.st_mode & 0o040000):
+                            raise ValueError("Каталог резервных копий является ссылкой или не каталогом.")
+                    except FileNotFoundError:
                         sftp.mkdir(backup_dir, 0o700)
-                    except OSError:
-                        pass
+                        backup_attrs = sftp.lstat(backup_dir)
+                        if backup_attrs.st_mode & 0o170000 == 0o120000 or not (backup_attrs.st_mode & 0o040000):
+                            raise ValueError("Не удалось безопасно создать каталог резервных копий.")
+                    real_backup = sftp.normalize(backup_dir)
+                    if posixpath.commonpath([sftp.normalize(base), real_backup]) != sftp.normalize(base):
+                        raise ValueError("Каталог резервных копий выходит за пределы проекта.")
                     backup_name = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8] + "-" + posixpath.basename(target) + ".bak"
-                    sftp.rename(target, posixpath.join(backup_dir, backup_name))
+                    sftp.rename(target, posixpath.join(real_backup, backup_name))
                 except FileNotFoundError:
                     pass
                 temp = posixpath.join(parent, ".bridge-upload-" + uuid.uuid4().hex)
