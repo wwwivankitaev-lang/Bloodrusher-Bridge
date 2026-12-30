@@ -233,7 +233,7 @@ class BridgeApp:
 
         try:
             app = mcp.streamable_http_app()
-            server_config = uvicorn.Config(app, host=bind_host, port=bind_port, log_level="warning")
+            server_config = uvicorn.Config(app, host=bind_host, port=bind_port, log_level="warning", log_config=None, access_log=False)
             self.mcp_server = uvicorn.Server(server_config)
             self.status.set(f"MCP запускается: http://{bind_host}:{bind_port}/mcp")
 
@@ -243,7 +243,7 @@ class BridgeApp:
                     self.mcp_server.run()
                     self.root.after(0, self._mcp_stopped)
                 except Exception as exc:
-                    self.root.after(0, lambda: self.status.set("Ошибка MCP: " + str(exc)))
+                    self.root.after(0, lambda error=exc: self.status.set("Ошибка MCP: " + str(error)))
 
             self.mcp_thread = threading.Thread(target=worker, daemon=True)
             self.mcp_thread.start()
