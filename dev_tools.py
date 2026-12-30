@@ -76,10 +76,10 @@ def register_dev_tools(mcp, run_ssh, project_path_getter):
             raise ValueError("URL содержит недопустимые символы.")
         target = shlex.quote(url)
         cmd = (
-            "curl --silent --show-error --max-time 15 --connect-timeout 5 "
-            "--max-redirs 0 --output /dev/null "
-            "--write-out 'http_status=%{http_code}\\nconnect_seconds=%{time_connect}\\ntotal_seconds=%{time_total}\\nremote_ip=%{remote_ip}\\n' "
-            f"{target}; rc=$?; printf 'curl_exit=%s\\nexpected_status={expected_status}\\n' \"$rc\"; "
-            "test \"$rc\" -eq 0"
+            "status=$(curl --silent --show-error --max-time 15 --connect-timeout 5 "
+            "--max-redirs 0 --output /dev/null --write-out '%{http_code}' "
+            f"{target}); rc=$?; "
+            f"printf 'http_status=%s\\ncurl_exit=%s\\nexpected_status={expected_status}\\n' \\"$status\\" \\"$rc\\"; "
+            f"test \\"$rc\\" -eq 0 && test \\"$status\\" = {expected_status}"
         )
         return run_ssh(cmd, timeout=20)[:5000]
