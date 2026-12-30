@@ -187,13 +187,13 @@ class BridgeApp:
         ttk.Label(frame, text="Tunnel ID").pack(anchor="w", pady=(5, 0))
         self.tunnel_id_var = tk.StringVar(value=str(config.get("tunnel_id", DEFAULT_TUNNEL_ID)))
         ttk.Entry(frame, textvariable=self.tunnel_id_var).pack(fill="x", pady=(2, 6))
-        ttk.Label(frame, text="Runtime API Key (создаётся отдельно в Platform → Runtime API keys)").pack(anchor="w")
+        ttk.Label(frame, text="Runtime API Key (видимый ввод; можно вставить через Ctrl+V; хранится локально с защитой Windows DPAPI)").pack(anchor="w")
         self.runtime_key_var = tk.StringVar(value="")
         try:
             self.runtime_key_var.set(load_secret())
         except Exception:
             pass
-        ttk.Entry(frame, textvariable=self.runtime_key_var, show="•").pack(fill="x", pady=(2, 4))
+        ttk.Entry(frame, textvariable=self.runtime_key_var).pack(fill="x", pady=(2, 4))
         ttk.Label(frame, text="Ключ хранится локально с защитой Windows DPAPI и не записывается в открытый config.json. Не отправляйте его в чат или GitHub.", wraplength=700).pack(anchor="w")
 
         self.status = tk.StringVar(value="Остановлено")
@@ -242,7 +242,18 @@ class BridgeApp:
             secret = self.runtime_key_var.get().strip()
             if secret:
                 protect_secret(secret)
-            self.status.set("Настройки сохранены. Runtime API Key защищён хранилищем Windows.")
+                key_status = "Runtime API Key сохранён в защищённом хранилище Windows DPAPI."
+            else:
+                # An empty field means an explicit request to remove the previously saved key.
+                # Do not leave an older DPAPI credential silently active on disk.
+                try:
+                    SECRET_PATH.unlink(missing_ok=True)
+                except OSError as exc:
+                    raise RuntimeError("Не удалось удалить сохранённый Runtime API Key: " + str(exc))
+                if self.tunnel_process and self.tunnel_process.poll() is None:
+                    self.stop_tunnel()
+                key_status = "Runtime API Key очищен и удалён из защищённого хранилища. Tunnel не запущен."
+            self.status.set("Настройки сохранены. " + key_status)
             return True
         except ValueError:
             messagebox.showerror("Ошибка", "Порт SSH должен быть числом от 1 до 65535.")
