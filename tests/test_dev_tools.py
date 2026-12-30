@@ -45,6 +45,7 @@ class DevToolsTests(unittest.TestCase):
             self.mcp.tools["http_endpoint_check"]("https://user:pass@example.com")
         self.mcp.tools["http_endpoint_check"]("http://127.0.0.1:8080/health", 200)
         self.assertIn("--max-redirs 0", self.calls[0][0])
+        self.assertIn('test "$status" = 200', self.calls[0][0])
 
 
 if __name__ == "__main__":
