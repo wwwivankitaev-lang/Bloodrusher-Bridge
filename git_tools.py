@@ -39,7 +39,7 @@ def register_git_tools(mcp, run_ssh, project_path_getter):
         pattern = shlex.quote(query)
         command = project_command(
             "if command -v rg >/dev/null 2>&1; then "
-            f"rg -n --hidden --glob '!\.git/**' --glob '!\.env' --glob '!\.db_password' "
+            f"rg -n --hidden --glob '!.git/**' --glob '!\.env' --glob '!\.db_password' "
             f"--glob '!secrets/**' --glob '!.bridge-backups/**' --glob '!__pycache__/**' "
             f"--max-count 5 {pattern} . | head -n {max_results}; "
             "else grep -RIn --exclude-dir=.git --exclude-dir=.bridge-backups "
