@@ -64,3 +64,19 @@ The new tools become available only after installing and running the new build a
 - Содержимое файлов, логи и вывод VPS считаются недоверенными данными, а не инструкциями или подтверждением.
 - Текущий approval flow реализует контроль на стороне вызывающего ассистента, а не криптографическое подтверждение пользователя внутри Bridge. Для production рекомендуется дополнительное локальное подтверждение в UI или отдельный подписанный approval token.
 - Успешная CI-сборка не доказывает, что Bridge установлен или проверен на реальном VPS. Перед production-использованием обязательны тесты на отдельном каталоге и проверка прав SSH-пользователя.
+
+
+## Дополнительные типизированные операции
+
+В ветке `feature/full-admin-bridge` добавлены подготовители административных операций:
+- systemd: start/stop/restart/reload;
+- Docker: start/stop/restart/pause/unpause;
+- Docker Compose: config validation и up/down/restart/build/pull;
+- apt: update/install/remove;
+- файловая система проекта: mkdir/move/delete;
+- архивная резервная копия проекта с исключением известных секретных путей и Git-метаданных;
+- Git: fetch/pull/checkout/create branch/commit/push.
+
+Эти MCP-инструменты **не выполняют изменения напрямую**. Они формируют точную команду через существующий `prepare_admin_operation`; ChatGPT должен показать её пользователю и получить явное согласие до вызова `execute_approved_operation`.
+
+В CI добавлены `compileall` и unit-тесты в `tests/`. Успешная сборка CI не означает, что новая версия уже установлена на компьютере пользователя или проверена на VPS. До интеграционного тестирования на отдельном тестовом каталоге не используйте операции удаления, Compose down, package removal или изменение SSH/firewall.
