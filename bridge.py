@@ -105,17 +105,48 @@ def ssh_client() -> paramiko.SSHClient:
 
 
 def run_readonly(command: str, timeout: int = 20) -> str:
+    """Execute a command with bounded, non-deadlocking stdout/stderr collection."""
+    import time
     with ssh_lock:
         client = ssh_client()
         try:
-            _stdin, stdout, stderr = client.exec_command(command, timeout=timeout)
-            out = stdout.read().decode("utf-8", "replace")
-            err = stderr.read().decode("utf-8", "replace")
-            exit_code = stdout.channel.recv_exit_status()
+            _stdin, stdout, _stderr = client.exec_command(command, timeout=timeout)
+            channel = stdout.channel
+            out_chunks, err_chunks = [], []
+            out_size = err_size = 0
+            deadline = time.monotonic() + timeout
+            limit = 20000
+            while True:
+                progressed = False
+                while channel.recv_ready() and out_size < limit:
+                    chunk = channel.recv(min(4096, limit - out_size))
+                    if not chunk:
+                        break
+                    out_chunks.append(chunk)
+                    out_size += len(chunk)
+                    progressed = True
+                while channel.recv_stderr_ready() and err_size < limit:
+                    chunk = channel.recv_stderr(min(4096, limit - err_size))
+                    if not chunk:
+                        break
+                    err_chunks.append(chunk)
+                    err_size += len(chunk)
+                    progressed = True
+                if channel.exit_status_ready() and not channel.recv_ready() and not channel.recv_stderr_ready():
+                    break
+                if time.monotonic() >= deadline:
+                    channel.close()
+                    raise TimeoutError(f"SSH-команда превысила таймаут {timeout} секунд.")
+                if not progressed:
+                    time.sleep(0.02)
+            exit_code = channel.recv_exit_status()
+            out = b"".join(out_chunks).decode("utf-8", "replace")
+            err = b"".join(err_chunks).decode("utf-8", "replace")
             if err:
                 out += "\n[stderr]\n" + err
-            out += f"\n[exit_code={exit_code}]"
-            return out[:20000]
+            if out_size >= limit or err_size >= limit:
+                out += "\n[output truncated]"
+            return out[:20000] + f"\n[exit_code={exit_code}]"
         finally:
             client.close()
 
