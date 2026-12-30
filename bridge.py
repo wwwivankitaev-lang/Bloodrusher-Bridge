@@ -16,6 +16,7 @@ from tkinter import filedialog, messagebox, ttk
 import paramiko
 import uvicorn
 from mcp.server.fastmcp import FastMCP
+from admin_tools import register_admin_tools
 
 APP_DIR = Path(os.getenv("APPDATA", str(Path.home()))) / "BloodrusherBridge"
 CONFIG_PATH = APP_DIR / "config.json"
@@ -100,11 +101,11 @@ def ssh_client() -> paramiko.SSHClient:
     return client
 
 
-def run_readonly(command: str) -> str:
+def run_readonly(command: str, timeout: int = 20) -> str:
     with ssh_lock:
         client = ssh_client()
         try:
-            _stdin, stdout, stderr = client.exec_command(command, timeout=20)
+            _stdin, stdout, stderr = client.exec_command(command, timeout=timeout)
             out = stdout.read().decode("utf-8", "replace")
             err = stderr.read().decode("utf-8", "replace")
             if err:
@@ -148,6 +149,11 @@ def read_project_file(relative_path: str) -> str:
     base = config.get("project_path", "/opt/bloodrusher").rstrip("/")
     safe = str(rel).replace("'", "'\\''")
     return run_readonly("test -f '" + base + "/" + safe + "' && head -c 20000 '" + base + "/" + safe + "' || echo 'File not found'")
+
+
+# Register expanded administrative tools. Risky shell operations require a
+# prepare -> explicit user approval in chat -> execute handshake.
+register_admin_tools(mcp, run_readonly, lambda: config.get("project_path", "/opt/bloodrusher"), APP_DIR)
 
 
 def save_config() -> None:
