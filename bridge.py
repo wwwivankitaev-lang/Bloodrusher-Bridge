@@ -176,6 +176,8 @@ class BridgeApp:
         self.status.set("MCP запускается на localhost:8765 …")
         def worker():
             try:
+                mcp.settings.host = config.get("bind_host", "127.0.0.1")
+                mcp.settings.port = int(config.get("bind_port", 8765))
                 mcp.run(transport="streamable-http")
             except Exception as exc:
                 self.root.after(0, lambda: self.status.set("Ошибка MCP: " + str(exc)))
