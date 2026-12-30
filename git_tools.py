@@ -32,7 +32,7 @@ def register_git_tools(mcp, run_ssh, project_path_getter):
     @mcp.tool()
     def project_search(query: str, max_results: int = 100) -> str:
         """Ищет текст в исходниках проекта, исключая Git, секреты, резервные копии и бинарные файлы."""
-        if not query or len(query) > 300 or "\\x00" in query:
+        if not query or len(query) > 300 or "\x00" in query:
             raise ValueError("Поисковый запрос пуст или слишком длинный.")
         if not 1 <= max_results <= 300:
             raise ValueError("max_results должен быть от 1 до 300.")
