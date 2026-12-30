@@ -20,6 +20,7 @@ from admin_tools import register_admin_tools
 from transfer_tools import register_transfer_tools
 from server_tools import register_server_tools
 from git_tools import register_git_tools
+from dev_tools import register_dev_tools
 
 APP_DIR = Path(os.getenv("APPDATA", str(Path.home()))) / "BloodrusherBridge"
 CONFIG_PATH = APP_DIR / "config.json"
@@ -198,6 +199,7 @@ register_transfer_tools(mcp, ssh_client, lambda: config.get("project_path", "/op
 register_server_tools(mcp, run_readonly)
 register_git_tools(mcp, run_readonly, lambda: config.get("project_path", "/opt/bloodrusher"))
 register_operations_tools(mcp, prepare_admin_operation, lambda: config.get("project_path", "/opt/bloodrusher"))
+register_dev_tools(mcp, run_readonly, lambda: config.get("project_path", "/opt/bloodrusher"))
 
 
 def save_config() -> None:
