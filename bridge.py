@@ -17,6 +17,7 @@ import paramiko
 import uvicorn
 from mcp.server.fastmcp import FastMCP
 from admin_tools import register_admin_tools
+from transfer_tools import register_transfer_tools
 
 APP_DIR = Path(os.getenv("APPDATA", str(Path.home()))) / "BloodrusherBridge"
 CONFIG_PATH = APP_DIR / "config.json"
@@ -154,6 +155,7 @@ def read_project_file(relative_path: str) -> str:
 # Register expanded administrative tools. Risky shell operations require a
 # prepare -> explicit user approval in chat -> execute handshake.
 register_admin_tools(mcp, run_readonly, lambda: config.get("project_path", "/opt/bloodrusher"), APP_DIR)
+register_transfer_tools(mcp, ssh_client, lambda: config.get("project_path", "/opt/bloodrusher"))
 
 
 def save_config() -> None:
