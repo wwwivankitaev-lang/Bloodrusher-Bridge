@@ -64,6 +64,39 @@ def register_server_tools(mcp, run_ssh):
         return run_ssh(command, timeout=30)[:20000]
 
     @mcp.tool()
+    def systemd_services(state: str = "all") -> str:
+        """Показывает службы systemd. state: all, running, failed."""
+        if state not in ("all", "running", "failed"):
+            raise ValueError("state должен быть all, running или failed.")
+        if state == "failed":
+            command = "systemctl --failed --no-pager --no-legend"
+        elif state == "running":
+            command = "systemctl list-units --type=service --state=running --no-pager --no-legend"
+        else:
+            command = "systemctl list-units --type=service --all --no-pager --no-legend"
+        return run_ssh(command, timeout=30)[:20000]
+
+    @mcp.tool()
+    def disk_usage(path: str = "/") -> str:
+        """Показывает использование файловой системы и крупнейшие каталоги на указанном безопасном системном пути."""
+        allowed = ("/", "/opt", "/opt/bloodrusher", "/var", "/var/log", "/home")
+        if path not in allowed:
+            raise ValueError("Разрешены только заранее определённые системные пути.")
+        command = f"df -hT {q(path)}; printf '\\n=== TOP DIRECTORIES ===\\n'; du -xhd1 {q(path)} 2>/dev/null | sort -h | tail -20"
+        return run_ssh(command, timeout=60)[:12000]
+
+    @mcp.tool()
+    def network_diagnostics() -> str:
+        """Показывает сетевые интерфейсы, маршруты, DNS и прослушиваемые TCP/UDP порты."""
+        command = (
+            "printf '=== ADDRESSES ===\\n'; ip -brief address 2>&1; "
+            "printf '\\n=== ROUTES ===\\n'; ip route 2>&1; "
+            "printf '\\n=== DNS ===\\n'; resolvectl status 2>&1 | head -100; "
+            "printf '\\n=== LISTENERS ===\\n'; ss -lntup 2>&1 | head -150"
+        )
+        return run_ssh(command, timeout=30)[:16000]
+
+    @mcp.tool()
     def postgres_container_status(container: str = "bloodrusher-postgres") -> str:
         """Проверяет доступность PostgreSQL-контейнера и готовность сервера без чтения пароля или пользовательских данных."""
         if not container or len(container) > 128 or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-" for c in container):
