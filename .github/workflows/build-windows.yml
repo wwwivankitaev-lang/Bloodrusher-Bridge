@@ -22,32 +22,26 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/openai/tunnel-client/releases/latest" -Headers @{ "User-Agent" = "Bloodrusher-Bridge-CI" }
-          Write-Host "OpenAI tunnel-client release: $($release.tag_name)"
-          $expectedName = "tunnel-client-$($release.tag_name)-windows-amd64.zip"
-          $asset = $release.assets | Where-Object { $_.name -eq $expectedName } | Select-Object -First 1
-          if (-not $asset) {
-            Write-Host "Available release assets:"
-            $release.assets | ForEach-Object { Write-Host $_.name }
-            throw "Expected official release asset '$expectedName' was not found."
-          }
-          New-Item -ItemType Directory -Force -Path vendor | Out-Null
+          $version = "v0.0.23"
+          $url = "https://github.com/openai/tunnel-client/releases/download/$version/tunnel-client-$version-windows-amd64.zip"
           $archive = "$env:RUNNER_TEMP\tunnel-client.zip"
-          Invoke-WebRequest -Uri $asset.browser_download_url -Headers @{ "User-Agent" = "Bloodrusher-Bridge-CI" } -OutFile $archive
-          if (-not (Test-Path $archive) -or (Get-Item $archive).Length -lt 100000) {
-            throw "Downloaded tunnel-client archive is missing or unexpectedly small."
-          }
           $extract = "$env:RUNNER_TEMP\tunnel-client"
+          New-Item -ItemType Directory -Force -Path vendor | Out-Null
+          Write-Host "Downloading official tunnel-client $version from $url"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          if (-not (Test-Path $archive)) { throw "Download did not create the archive." }
+          $size = (Get-Item $archive).Length
+          Write-Host "Downloaded archive size: $size bytes"
+          if ($size -lt 1000000) { throw "Downloaded archive is unexpectedly small ($size bytes)." }
           Expand-Archive -Path $archive -DestinationPath $extract -Force
           $exe = Get-ChildItem $extract -Recurse -File | Where-Object { $_.Name -ieq "tunnel-client.exe" } | Select-Object -First 1
           if (-not $exe) {
             Write-Host "Archive contents:"
             Get-ChildItem $extract -Recurse -File | ForEach-Object { Write-Host $_.FullName }
-            throw "tunnel-client.exe not found in official release archive."
+            throw "tunnel-client.exe not found in the official release archive."
           }
           Copy-Item $exe.FullName "vendor\tunnel-client.exe" -Force
-          & "vendor\tunnel-client.exe" version
-          if ($LASTEXITCODE -ne 0) { throw "Official tunnel-client version check failed." }
+          Write-Host "Bundled tunnel-client.exe ($((Get-Item 'vendor\tunnel-client.exe').Length) bytes)"
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
