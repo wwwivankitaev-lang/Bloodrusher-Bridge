@@ -54,11 +54,13 @@ def register_transfer_tools(mcp, ssh_client_factory, project_path_getter):
         client = ssh_client_factory()
         try:
             sftp = client.open_sftp()
+            temp = None
+            backup_path = None
+            target = None
             try:
                 base = posixpath.normpath(project_path_getter())
                 target = posixpath.normpath(posixpath.join(base, rel))
                 parent = posixpath.dirname(target)
-                # Create missing directories one component at a time; reject symlink traversal.
                 current = base
                 for part in PurePosixPath(posixpath.relpath(parent, base)).parts:
                     if part == ".":
@@ -71,35 +73,57 @@ def register_transfer_tools(mcp, ssh_client_factory, project_path_getter):
                     except FileNotFoundError:
                         sftp.mkdir(current, 0o750)
                 target = checked_remote_path(sftp, base, rel, True)
-                if sftp.normalize(parent) != parent and posixpath.commonpath([sftp.normalize(base), sftp.normalize(parent)]) != sftp.normalize(base):
+                real_base = sftp.normalize(base)
+                real_parent = sftp.normalize(parent)
+                if posixpath.commonpath([real_base, real_parent]) != real_base:
                     raise ValueError("Путь выходит за пределы проекта.")
+                temp = posixpath.join(real_parent, ".bridge-upload-" + uuid.uuid4().hex)
+                with sftp.file(temp, "xb") as stream:
+                    stream.write(data)
+                    stream.flush()
+                sftp.chmod(temp, 0o640)
+
                 try:
-                    sftp.lstat(target)
-                    backup_dir = posixpath.join(base, ".bridge-backups")
+                    attrs = sftp.lstat(target)
+                    if attrs.st_mode & 0o170000 == 0o120000 or not (attrs.st_mode & 0o100000):
+                        raise ValueError("Целевой путь не является обычным файлом.")
+                    backup_dir = posixpath.join(real_base, ".bridge-backups")
                     try:
                         backup_attrs = sftp.lstat(backup_dir)
                         if backup_attrs.st_mode & 0o170000 == 0o120000 or not (backup_attrs.st_mode & 0o040000):
                             raise ValueError("Каталог резервных копий является ссылкой или не каталогом.")
                     except FileNotFoundError:
                         sftp.mkdir(backup_dir, 0o700)
-                        backup_attrs = sftp.lstat(backup_dir)
-                        if backup_attrs.st_mode & 0o170000 == 0o120000 or not (backup_attrs.st_mode & 0o040000):
-                            raise ValueError("Не удалось безопасно создать каталог резервных копий.")
                     real_backup = sftp.normalize(backup_dir)
-                    if posixpath.commonpath([sftp.normalize(base), real_backup]) != sftp.normalize(base):
+                    if posixpath.commonpath([real_base, real_backup]) != real_base:
                         raise ValueError("Каталог резервных копий выходит за пределы проекта.")
                     backup_name = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8] + "-" + posixpath.basename(target) + ".bak"
-                    sftp.rename(target, posixpath.join(real_backup, backup_name))
+                    backup_path = posixpath.join(real_backup, backup_name)
+                    sftp.rename(target, backup_path)
                 except FileNotFoundError:
-                    pass
-                temp = posixpath.join(parent, ".bridge-upload-" + uuid.uuid4().hex)
-                with sftp.file(temp, "wb") as stream:
-                    stream.write(data)
-                    stream.flush()
-                sftp.chmod(temp, 0o640)
-                sftp.rename(temp, target)
+                    backup_path = None
+
+                try:
+                    try:
+                        sftp.posix_rename(temp, target)
+                    except (AttributeError, OSError):
+                        sftp.rename(temp, target)
+                    temp = None
+                except Exception:
+                    if backup_path:
+                        try:
+                            sftp.rename(backup_path, target)
+                            backup_path = None
+                        except Exception:
+                            pass
+                    raise
                 return f"Файл загружен: {rel}; размер: {len(data)} байт; SHA-256: {hashlib.sha256(data).hexdigest()}"
             finally:
+                if temp:
+                    try:
+                        sftp.remove(temp)
+                    except Exception:
+                        pass
                 sftp.close()
         finally:
             client.close()
