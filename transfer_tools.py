@@ -110,9 +110,9 @@ def register_transfer_tools(mcp, ssh_client_factory, project_path_getter):
                 if posixpath.commonpath([sftp.normalize(base), real_target]) != sftp.normalize(base):
                     raise ValueError("Путь выходит за пределы проекта.")
                 with sftp.file(target, "rb") as stream:
-                    data = stream.read(20 * 1024 * 1024 + 1)
-                if len(data) > 20 * 1024 * 1024:
-                    raise ValueError("Файл превышает лимит скачивания 20 МБ.")
+                    data = stream.read(2 * 1024 * 1024 + 1)
+                if len(data) > 2 * 1024 * 1024:
+                    raise ValueError("Файл превышает лимит скачивания 2 МБ. Для больших файлов используй архивную передачу или отдельный локальный канал.")
                 return f"FILE {rel}\nSIZE {len(data)}\nSHA256 {hashlib.sha256(data).hexdigest()}\nBASE64\n{base64.b64encode(data).decode('ascii')}"
             finally:
                 sftp.close()
