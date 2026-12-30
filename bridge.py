@@ -22,6 +22,7 @@ from server_tools import register_server_tools
 from git_tools import register_git_tools
 from dev_tools import register_dev_tools
 from database_tools import register_database_tools
+from operations_tools import register_operations_tools
 
 APP_DIR = Path(os.getenv("APPDATA", str(Path.home()))) / "BloodrusherBridge"
 CONFIG_PATH = APP_DIR / "config.json"
