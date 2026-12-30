@@ -30,6 +30,31 @@ def register_git_tools(mcp, run_ssh, project_path_getter):
         return run_ssh(command, timeout=20)[:10000]
 
     @mcp.tool()
+    def project_search(query: str, max_results: int = 100) -> str:
+        """Ищет текст в исходниках проекта, исключая Git, секреты, резервные копии и бинарные файлы."""
+        if not query or len(query) > 300 or "\\x00" in query:
+            raise ValueError("Поисковый запрос пуст или слишком длинный.")
+        if not 1 <= max_results <= 300:
+            raise ValueError("max_results должен быть от 1 до 300.")
+        pattern = shlex.quote(query)
+        command = project_command(
+            "if command -v rg >/dev/null 2>&1; then "
+            f"rg -n --hidden --glob '!\.git/**' --glob '!\.env' --glob '!\.db_password' "
+            f"--glob '!secrets/**' --glob '!.bridge-backups/**' --glob '!__pycache__/**' "
+            f"--max-count 5 {pattern} . | head -n {max_results}; "
+            "else grep -RIn --exclude-dir=.git --exclude-dir=.bridge-backups "
+            f"--exclude=.env --exclude=.db_password {pattern} . 2>/dev/null | head -n {max_results}; fi"
+        )
+        return run_ssh(command, timeout=30)[:20000]
+
+    @mcp.tool()
+    def project_backup_list() -> str:
+        """Показывает список архивов резервных копий проекта и их размеры. Не читает содержимое архивов."""
+        base = shlex.quote(str(project_path_getter()).rstrip("/") + "/.bridge-backups")
+        command = f"if [ -d {base} ] && [ ! -L {base} ]; then find {base} -maxdepth 1 -type f -name '*.tar.gz' -printf '%f\\t%s bytes\\n' | sort; else echo 'Backup directory not found'; fi"
+        return run_ssh(command, timeout=20)[:10000]
+
+    @mcp.tool()
     def project_runtime_inventory() -> str:
         """Проверяет доступность Python, Git, Docker Compose, curl и основных системных утилит. Только чтение."""
         command = (
