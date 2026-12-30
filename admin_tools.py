@@ -63,8 +63,7 @@ def register_admin_tools(mcp, run_ssh, project_path_getter, app_dir):
             "(shutil.copy2(target,os.path.join(backup,str(int(time.time()))+'-'+os.path.basename(target)+'.bak')) if os.path.isfile(target) else None);"
             "fd,tmp=tempfile.mkstemp(prefix='.bridge-',dir=parent_real);"
             "f=os.fdopen(fd,'wb');"
-            "try: f.write(data); f.flush(); os.fsync(f.fileno()); f.close(); os.replace(tmp,target);"
-            "except BaseException: f.close(); os.unlink(tmp) if os.path.exists(tmp) else None; raise;"
+            "f.write(data); f.flush(); os.fsync(f.fileno()); f.close(); os.replace(tmp,target);"
             "print('WROTE '+target+' bytes='+str(len(data)))"
         )
         command = "python3 -c " + shlex.quote(script) + " " + shlex.quote(base) + " " + shlex.quote(rel) + " " + shlex.quote(payload)
