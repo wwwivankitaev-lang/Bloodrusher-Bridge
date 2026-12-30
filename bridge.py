@@ -387,6 +387,8 @@ class BridgeApp:
             env.pop("OPENAI_API_KEY", None)
             env["CONTROL_PLANE_API_KEY"] = api_key
             env["CONTROL_PLANE_TUNNEL_ID"] = tunnel_id
+            # Match the MCP target used by start_tunnel(); doctor requires a main channel.
+            env["MCP_SERVER_URL"] = "http://127.0.0.1:8765/mcp"
             checks = [
                 ("Локальная предварительная проверка", ["doctor", "--explain"]),
                 ("Чтение метаданных туннеля именно Runtime API Key", ["admin", "--json", "tunnels", "get", tunnel_id]),
