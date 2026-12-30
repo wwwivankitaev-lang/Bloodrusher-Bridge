@@ -158,10 +158,11 @@ def read_project_file(relative_path: str) -> str:
 
 # Register expanded administrative tools. Risky shell operations require a
 # prepare -> explicit user approval in chat -> execute handshake.
-register_admin_tools(mcp, run_readonly, lambda: config.get("project_path", "/opt/bloodrusher"), APP_DIR)
+prepare_admin_operation = register_admin_tools(mcp, run_readonly, lambda: config.get("project_path", "/opt/bloodrusher"), APP_DIR)
 register_transfer_tools(mcp, ssh_client, lambda: config.get("project_path", "/opt/bloodrusher"))
 register_server_tools(mcp, run_readonly)
 register_git_tools(mcp, run_readonly, lambda: config.get("project_path", "/opt/bloodrusher"))
+register_operations_tools(mcp, prepare_admin_operation, lambda: config.get("project_path", "/opt/bloodrusher"))
 
 
 def save_config() -> None:
