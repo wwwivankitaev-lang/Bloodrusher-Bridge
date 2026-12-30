@@ -56,7 +56,7 @@ def register_transfer_tools(mcp, ssh_client_factory, project_path_getter):
             sftp = client.open_sftp()
             try:
                 base = posixpath.normpath(project_path_getter())
-                target = checked_remote_path(sftp, base, rel, True)
+                target = posixpath.normpath(posixpath.join(base, rel))
                 parent = posixpath.dirname(target)
                 # Create missing directories one component at a time; reject symlink traversal.
                 current = base
