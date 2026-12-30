@@ -402,7 +402,7 @@ class BridgeApp:
                 "• doctor проверяет локальную конфигурацию, наличие ключа и доступность MCP/health.",
                 "• admin tunnels get проверяет чтение метаданных с CONTROL_PLANE_API_KEY.",
                 "• Если get успешен, а run продолжает получать 401/403 — отдельно проверяем Tunnels Use у ключа и Use у организации/workspace, к которому привязан туннель."])
-            final_report = "\\n".join(report)
+            final_report = "\n".join(report)
             self.root.after(0, lambda: self.show_diagnostic_report(final_report))
 
         threading.Thread(target=worker, daemon=True).start()
