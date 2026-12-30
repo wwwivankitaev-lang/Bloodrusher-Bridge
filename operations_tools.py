@@ -162,7 +162,7 @@ def register_operations_tools(mcp, prepare_operation, project_path_getter):
         elif action == "commit":
             if not message or len(message) > 200:
                 raise ValueError("Укажите сообщение коммита до 200 символов.")
-            tail = "git add -A && git commit -m " + quote(message)
+            tail = "git add -u && git add -- . ':!.env' ':!.db_password' ':!secrets' ':!.bridge-backups' && git commit -m " + quote(message)
         elif action == "push":
             tail = "git push"
         else:
