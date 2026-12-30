@@ -49,17 +49,22 @@ def register_admin_tools(mcp, run_ssh, project_path_getter, app_dir):
         import base64, json
         payload = base64.b64encode(content.encode("utf-8")).decode("ascii")
         script = (
-            "import os,sys,base64,tempfile,shutil,time;"
+            "import os,sys,base64,tempfile,shutil,time,stat;"
             "base=os.path.realpath(sys.argv[1]); rel=sys.argv[2]; data=base64.b64decode(sys.argv[3]);"
-            "target=os.path.abspath(os.path.join(base,rel)); parent=os.path.realpath(os.path.dirname(target));"
-            "assert os.path.commonpath([base,parent])==base, 'path escapes project';"
-            "os.makedirs(parent,exist_ok=True);"
-            "assert os.path.commonpath([base,os.path.realpath(parent)])==base, 'symlink escape';"
+            "target=os.path.abspath(os.path.join(base,rel)); parent=os.path.dirname(target);"
+            "os.makedirs(parent,exist_ok=True); parent_real=os.path.realpath(parent);"
+            "assert os.path.commonpath([base,parent_real])==base, 'parent escapes project';"
+            "assert not os.path.islink(target), 'symlink target rejected';"
             "backup=os.path.join(base,'.bridge-backups');"
-            "os.makedirs(backup,exist_ok=True);"
+            "os.makedirs(backup,mode=0o700,exist_ok=True);"
+            "assert os.path.commonpath([base,os.path.realpath(backup)])==base, 'backup path escapes project';"
+            "assert not os.path.islink(backup), 'backup symlink rejected';"
+            "assert not os.path.exists(target) or os.path.isfile(target), 'target is not a regular file';"
             "(shutil.copy2(target,os.path.join(backup,str(int(time.time()))+'-'+os.path.basename(target)+'.bak')) if os.path.isfile(target) else None);"
-            "fd,tmp=tempfile.mkstemp(prefix='.bridge-',dir=parent);"
-            "f=os.fdopen(fd,'wb'); f.write(data); f.flush(); os.fsync(f.fileno()); f.close(); os.replace(tmp,target);"
+            "fd,tmp=tempfile.mkstemp(prefix='.bridge-',dir=parent_real);"
+            "f=os.fdopen(fd,'wb');"
+            "try: f.write(data); f.flush(); os.fsync(f.fileno()); f.close(); os.replace(tmp,target);"
+            "except BaseException: f.close(); os.unlink(tmp) if os.path.exists(tmp) else None; raise;"
             "print('WROTE '+target+' bytes='+str(len(data)))"
         )
         command = "python3 -c " + shlex.quote(script) + " " + shlex.quote(base) + " " + shlex.quote(rel) + " " + shlex.quote(payload)
