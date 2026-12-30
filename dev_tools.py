@@ -79,7 +79,7 @@ def register_dev_tools(mcp, run_ssh, project_path_getter):
             "status=$(curl --silent --show-error --max-time 15 --connect-timeout 5 "
             "--max-redirs 0 --output /dev/null --write-out '%{http_code}' "
             f"{target}); rc=$?; "
-            f"printf 'http_status=%s\\ncurl_exit=%s\\nexpected_status={expected_status}\\n' \\"$status\\" \\"$rc\\"; "
+            f'printf "http_status=%s\\ncurl_exit=%s\\nexpected_status={expected_status}\\n" "$status" "$rc"; '
             f"test \\"$rc\\" -eq 0 && test \\"$status\\" = {expected_status}"
         )
         return run_ssh(cmd, timeout=20)[:5000]
