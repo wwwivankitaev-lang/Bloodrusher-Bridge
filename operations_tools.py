@@ -110,11 +110,12 @@ def register_operations_tools(mcp, prepare_operation, project_path_getter):
         if not backup_name or len(backup_name) > 40 or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for c in backup_name):
             raise ValueError("Недопустимое имя резервной копии.")
         base = str(project_path_getter()).rstrip("/")
+        backup_dir = quote(base + "/.bridge-backups")
         command = (
-            f"mkdir -p {quote(base + '/.bridge-backups')} && "
+            f"mkdir -p {backup_dir} && stamp=$(date +%Y%m%d-%H%M%S) && "
             f"tar --exclude='./.git' --exclude='./.env' --exclude='./.db_password' --exclude='./secrets' "
-            f"--exclude='./.bridge-backups' -czf {quote(base + '/.bridge-backups/' + backup_name + '-$(date +%Y%m%d-%H%M%S).tar.gz')} "
-            f"-C {quote(base)} . && ls -lh {quote(base + '/.bridge-backups')}"
+            f"--exclude='./.bridge-backups' -czf {backup_dir}/{backup_name}-$stamp.tar.gz "
+            f"-C {quote(base)} . && ls -lh {backup_dir}"
         )
         return prepare(command, f"Создание резервной копии проекта: {backup_name}")
 
