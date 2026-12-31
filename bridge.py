@@ -16,6 +16,13 @@ from tkinter import filedialog, messagebox, ttk
 import paramiko
 import uvicorn
 from mcp.server.fastmcp import FastMCP
+from admin_tools import register_admin_tools
+from transfer_tools import register_transfer_tools
+from server_tools import register_server_tools
+from git_tools import register_git_tools
+from dev_tools import register_dev_tools
+from database_tools import register_database_tools
+from operations_tools import register_operations_tools
 
 APP_DIR = Path(os.getenv("APPDATA", str(Path.home()))) / "BloodrusherBridge"
 CONFIG_PATH = APP_DIR / "config.json"
@@ -100,16 +107,53 @@ def ssh_client() -> paramiko.SSHClient:
     return client
 
 
-def run_readonly(command: str) -> str:
+def run_readonly(command: str, timeout: int = 20) -> str:
+    """Execute a command with bounded, non-deadlocking stdout/stderr collection."""
+    import time
     with ssh_lock:
         client = ssh_client()
         try:
-            _stdin, stdout, stderr = client.exec_command(command, timeout=20)
-            out = stdout.read().decode("utf-8", "replace")
-            err = stderr.read().decode("utf-8", "replace")
+            _stdin, stdout, _stderr = client.exec_command(command, timeout=timeout)
+            channel = stdout.channel
+            out_chunks, err_chunks = [], []
+            out_size = err_size = 0
+            deadline = time.monotonic() + timeout
+            limit = 20000
+            while True:
+                progressed = False
+                while channel.recv_ready():
+                    chunk = channel.recv(4096)
+                    if not chunk:
+                        break
+                    room = max(0, limit - out_size)
+                    if room:
+                        out_chunks.append(chunk[:room])
+                        out_size += min(room, len(chunk))
+                    progressed = True
+                while channel.recv_stderr_ready():
+                    chunk = channel.recv_stderr(4096)
+                    if not chunk:
+                        break
+                    room = max(0, limit - err_size)
+                    if room:
+                        err_chunks.append(chunk[:room])
+                        err_size += min(room, len(chunk))
+                    progressed = True
+                if channel.exit_status_ready() and not channel.recv_ready() and not channel.recv_stderr_ready():
+                    break
+                if time.monotonic() >= deadline:
+                    channel.close()
+                    raise TimeoutError(f"SSH-команда превысила таймаут {timeout} секунд.")
+                if not progressed:
+                    time.sleep(0.02)
+            exit_code = channel.recv_exit_status()
+            out = b"".join(out_chunks).decode("utf-8", "replace")
+            err = b"".join(err_chunks).decode("utf-8", "replace")
             if err:
-                out += "\n" + err
-            return out[:20000]
+                out += "\n[stderr]\n" + err
+            if out_size >= limit or err_size >= limit:
+                out += "\n[output truncated]"
+            return out[:20000] + f"\n[exit_code={exit_code}]"
         finally:
             client.close()
 
@@ -148,6 +192,17 @@ def read_project_file(relative_path: str) -> str:
     base = config.get("project_path", "/opt/bloodrusher").rstrip("/")
     safe = str(rel).replace("'", "'\\''")
     return run_readonly("test -f '" + base + "/" + safe + "' && head -c 20000 '" + base + "/" + safe + "' || echo 'File not found'")
+
+
+# Register expanded administrative tools. Risky shell operations require a
+# prepare -> explicit user approval in chat -> execute handshake.
+prepare_admin_operation = register_admin_tools(mcp, run_readonly, lambda: config.get("project_path", "/opt/bloodrusher"), APP_DIR)
+register_transfer_tools(mcp, ssh_client, lambda: config.get("project_path", "/opt/bloodrusher"))
+register_server_tools(mcp, run_readonly)
+register_git_tools(mcp, run_readonly, lambda: config.get("project_path", "/opt/bloodrusher"))
+register_operations_tools(mcp, prepare_admin_operation, lambda: config.get("project_path", "/opt/bloodrusher"))
+register_dev_tools(mcp, run_readonly, lambda: config.get("project_path", "/opt/bloodrusher"))
+register_database_tools(mcp, run_readonly)
 
 
 def save_config() -> None:
