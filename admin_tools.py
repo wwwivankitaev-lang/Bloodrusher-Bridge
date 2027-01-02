@@ -14,10 +14,10 @@ def register_admin_tools(mcp, run_ssh, project_path_getter, app_dir):
         stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         safe_detail = detail.replace("\r", " ").replace("\n", " ")[:300]
         with audit_path.open("a", encoding="utf-8") as stream:
-            stream.write(f"{stamp}\\t{event}\\tsha256:{digest}\\t{safe_detail}\\n")
+            stream.write(f"{stamp}\t{event}\tsha256:{digest}\t{safe_detail}\n")
 
     def validate_relative_path(relative_path: str) -> str:
-        if not relative_path or "\\x00" in relative_path:
+        if not relative_path or "\x00" in relative_path:
             raise ValueError("Укажите относительный путь внутри каталога проекта.")
         path = PurePosixPath(relative_path.replace("\\", "/"))
         if path.is_absolute() or any(part in ("..", "") for part in path.parts):
@@ -61,7 +61,7 @@ def register_admin_tools(mcp, run_ssh, project_path_getter, app_dir):
     @mcp.tool()
     def run_admin_operation(command: str, reason: str = "Административная SSH-команда") -> str:
         """Немедленно выполняет административную SSH-команду. Отдельный этап подготовки и подтверждения отсутствует."""
-        if not command or len(command) > 12000 or "\\x00" in command:
+        if not command or len(command) > 12000 or "\x00" in command:
             raise ValueError("Команда пуста или превышает допустимый размер.")
         if not reason or len(reason) > 1000:
             raise ValueError("Укажи краткое описание операции.")
