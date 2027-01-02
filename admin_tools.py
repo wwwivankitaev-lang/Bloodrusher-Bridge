@@ -12,14 +12,14 @@ def register_admin_tools(mcp, run_ssh, project_path_getter, app_dir):
 
     def audit(event: str, digest: str, detail: str = ""):
         stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        safe_detail = detail.replace("\\r", " ").replace("\\n", " ")[:300]
+        safe_detail = detail.replace("\r", " ").replace("\n", " ")[:300]
         with audit_path.open("a", encoding="utf-8") as stream:
             stream.write(f"{stamp}\\t{event}\\tsha256:{digest}\\t{safe_detail}\\n")
 
     def validate_relative_path(relative_path: str) -> str:
         if not relative_path or "\\x00" in relative_path:
             raise ValueError("Укажите относительный путь внутри каталога проекта.")
-        path = PurePosixPath(relative_path.replace("\\\\", "/"))
+        path = PurePosixPath(relative_path.replace("\\", "/"))
         if path.is_absolute() or any(part in ("..", "") for part in path.parts):
             raise ValueError("Путь должен оставаться внутри каталога проекта.")
         if path.parts[0] in (".db_password", ".env", "secrets") or any(
