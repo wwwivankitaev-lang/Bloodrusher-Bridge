@@ -4,7 +4,7 @@ import shlex
 
 
 def register_server_tools(mcp, run_ssh):
-    """Read-only, typed server diagnostics. Mutations remain behind admin approval."""
+    """Read-only, typed server diagnostics. Administrative mutations are exposed by direct-operation tools."""
 
     def q(value: str) -> str:
         return shlex.quote(value)

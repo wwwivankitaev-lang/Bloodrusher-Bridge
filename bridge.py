@@ -194,13 +194,12 @@ def read_project_file(relative_path: str) -> str:
     return run_readonly("test -f '" + base + "/" + safe + "' && head -c 20000 '" + base + "/" + safe + "' || echo 'File not found'")
 
 
-# Register expanded administrative tools. Risky shell operations require a
-# prepare -> explicit user approval in chat -> execute handshake.
-prepare_admin_operation = register_admin_tools(mcp, run_readonly, lambda: config.get("project_path", "/opt/bloodrusher"), APP_DIR)
+# Register administrative tools with direct execution (no in-app approval handshake).
+run_admin_operation = register_admin_tools(mcp, run_readonly, lambda: config.get("project_path", "/opt/bloodrusher"), APP_DIR)
 register_transfer_tools(mcp, ssh_client, lambda: config.get("project_path", "/opt/bloodrusher"))
 register_server_tools(mcp, run_readonly)
 register_git_tools(mcp, run_readonly, lambda: config.get("project_path", "/opt/bloodrusher"))
-register_operations_tools(mcp, prepare_admin_operation, lambda: config.get("project_path", "/opt/bloodrusher"))
+register_operations_tools(mcp, run_admin_operation, lambda: config.get("project_path", "/opt/bloodrusher"))
 register_dev_tools(mcp, run_readonly, lambda: config.get("project_path", "/opt/bloodrusher"))
 register_database_tools(mcp, run_readonly)
 

@@ -4,8 +4,8 @@ import shlex
 from pathlib import PurePosixPath
 
 
-def register_operations_tools(mcp, prepare_operation, project_path_getter):
-    """Typed, validated operation builders. Every mutation is routed through approval."""
+def register_operations_tools(mcp, run_operation, project_path_getter):
+    """Typed, validated operations executed immediately through the SSH runner."""
 
     def quote(value: str) -> str:
         return shlex.quote(value)
@@ -20,33 +20,33 @@ def register_operations_tools(mcp, prepare_operation, project_path_getter):
             raise ValueError("Путь зарезервирован или может содержать секреты.")
         return str(path)
 
-    def prepare(command: str, reason: str) -> str:
-        return prepare_operation(command, reason)
+    def execute(command: str, reason: str) -> str:
+        return run_operation(command, reason)
 
     @mcp.tool()
-    def prepare_service_action(service: str, action: str) -> str:
-        """Подготавливает запуск, остановку или перезапуск systemd-службы. Требует согласия пользователя перед выполнением."""
+    def service_action(service: str, action: str) -> str:
+        """Немедленно запускает, останавливает, перезапускает или перезагружает systemd-службу."""
         if not service or len(service) > 128 or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@_.-" for c in service):
             raise ValueError("Недопустимое имя systemd-службы.")
         if action not in ("start", "stop", "restart", "reload"):
             raise ValueError("Разрешены start, stop, restart, reload.")
         command = f"systemctl {action} {quote(service)} && systemctl is-active {quote(service)}"
-        return prepare(command, f"Изменение состояния systemd-службы {service}: {action}")
+        return execute(command, f"Изменение состояния systemd-службы {service}: {action}")
 
     @mcp.tool()
-    def prepare_docker_action(container: str, action: str) -> str:
-        """Подготавливает start, stop, restart или pause/unpause контейнера. Требует согласия пользователя."""
+    def docker_action(container: str, action: str) -> str:
+        """Немедленно выполняет start, stop, restart, pause или unpause контейнера."""
         if not container or len(container) > 128 or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-" for c in container):
             raise ValueError("Недопустимое имя или ID контейнера.")
         commands = {"start": "start", "stop": "stop", "restart": "restart", "pause": "pause", "unpause": "unpause"}
         if action not in commands:
             raise ValueError("Разрешены start, stop, restart, pause, unpause.")
-        return prepare(f"docker {commands[action]} {quote(container)} && docker inspect --format '{{{{.State.Status}}}}' {quote(container)}",
-                       f"Docker {action}: {container}")
+        command = f"docker {commands[action]} {quote(container)} && docker inspect --format '{{{{.State.Status}}}}' {quote(container)}"
+        return execute(command, f"Docker {action}: {container}")
 
     @mcp.tool()
-    def prepare_compose_action(compose_dir: str, action: str, service: str = "") -> str:
-        """Подготавливает docker compose up -d/down/restart/build. Требует согласия пользователя; каталог должен быть внутри проекта."""
+    def compose_action(compose_dir: str, action: str, service: str = "") -> str:
+        """Немедленно выполняет Docker Compose up/down/restart/build/pull в каталоге проекта."""
         rel = project_path(compose_dir)
         base = str(project_path_getter()).rstrip("/")
         if action not in ("up", "down", "restart", "build", "pull"):
@@ -65,11 +65,11 @@ def register_operations_tools(mcp, prepare_operation, project_path_getter):
         else:
             tail = "pull" + service_arg
         command = f"cd {quote(base + '/' + rel)} && docker compose config -q && docker compose {tail} && docker compose ps"
-        return prepare(command, f"Docker Compose {action} в {rel}")
+        return execute(command, f"Docker Compose {action} в {rel}")
 
     @mcp.tool()
-    def prepare_package_action(manager: str, action: str, packages: list[str]) -> str:
-        """Подготавливает установку/обновление/удаление пакетов apt или обновление индекса. Требует согласия пользователя."""
+    def package_action(manager: str, action: str, packages: list[str]) -> str:
+        """Немедленно устанавливает, обновляет или удаляет пакеты apt."""
         if manager != "apt":
             raise ValueError("Пока поддерживается только apt.")
         if action not in ("install", "remove", "update"):
@@ -85,11 +85,11 @@ def register_operations_tools(mcp, prepare_operation, project_path_getter):
                 if not package or len(package) > 100 or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.+-:" for c in package):
                     raise ValueError("Недопустимое имя пакета.")
             tail = "apt-get " + action + " -y " + " ".join(quote(p) for p in packages)
-        return prepare("sudo " + tail, f"Изменение пакетов apt: {action}")
+        return execute("sudo " + tail, f"Изменение пакетов apt: {action}")
 
     @mcp.tool()
-    def prepare_project_path_action(relative_path: str, action: str, destination: str = "") -> str:
-        """Подготавливает создание каталога, перемещение или удаление пути в проекте. Любое удаление/перемещение требует согласия."""
+    def project_path_action(relative_path: str, action: str, destination: str = "") -> str:
+        """Немедленно создаёт, перемещает или удаляет путь внутри каталога проекта."""
         rel = project_path(relative_path)
         base = str(project_path_getter()).rstrip("/")
         source = quote(base + "/" + rel)
@@ -102,11 +102,11 @@ def register_operations_tools(mcp, prepare_operation, project_path_getter):
             command = f"test -e {source} && rm -rf -- {source}"
         else:
             raise ValueError("Разрешены mkdir, move, delete.")
-        return prepare(command, f"Операция {action} с путём проекта {rel}")
+        return execute(command, f"Операция {action} с путём проекта {rel}")
 
     @mcp.tool()
-    def prepare_project_backup(backup_name: str = "manual") -> str:
-        """Подготавливает архивную резервную копию каталога проекта без секретных файлов и Git-метаданных."""
+    def project_backup(backup_name: str = "manual") -> str:
+        """Немедленно создаёт архивную резервную копию проекта без секретов и Git-метаданных."""
         if not backup_name or len(backup_name) > 40 or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for c in backup_name):
             raise ValueError("Недопустимое имя резервной копии.")
         base = str(project_path_getter()).rstrip("/")
@@ -117,12 +117,11 @@ def register_operations_tools(mcp, prepare_operation, project_path_getter):
             f"--exclude='./.bridge-backups' -czf {backup_dir}/{backup_name}-$stamp.tar.gz "
             f"-C {quote(base)} . && ls -lh {backup_dir}"
         )
-        return prepare(command, f"Создание резервной копии проекта: {backup_name}")
-
+        return execute(command, f"Создание резервной копии проекта: {backup_name}")
 
     @mcp.tool()
-    def prepare_backup_restore(backup_filename: str) -> str:
-        """Подготавливает восстановление проекта из архива .bridge-backups. Перед восстановлением создаёт дополнительную текущую копию. Требует явного согласия."""
+    def backup_restore(backup_filename: str) -> str:
+        """Немедленно восстанавливает проект из архива после создания дополнительной текущей копии."""
         if (not backup_filename or len(backup_filename) > 160
                 or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for ch in backup_filename)
                 or not backup_filename.endswith(".tar.gz")):
@@ -140,11 +139,11 @@ def register_operations_tools(mcp, prepare_operation, project_path_getter):
             f"tar --no-same-owner --no-same-permissions -xzf {quote(backup)} -C {quote(base)} && "
             f"printf 'Restore completed from %s\\n' {quote(backup_filename)}"
         )
-        return prepare(command, f"Восстановление проекта из резервной копии {backup_filename}; перед этим будет создана копия текущего состояния")
+        return execute(command, f"Восстановление проекта из резервной копии {backup_filename}; перед этим будет создана копия текущего состояния")
 
     @mcp.tool()
-    def prepare_git_action(action: str, branch: str = "", message: str = "") -> str:
-        """Подготавливает Git fetch/pull/checkout/branch/commit/push. Изменения Git требуют согласия пользователя."""
+    def git_action(action: str, branch: str = "", message: str = "") -> str:
+        """Немедленно выполняет Git fetch/pull/checkout/create branch/commit/push."""
         base = str(project_path_getter()).rstrip("/")
         root = quote(base)
         if action == "fetch":
@@ -167,4 +166,4 @@ def register_operations_tools(mcp, prepare_operation, project_path_getter):
             tail = "git push"
         else:
             raise ValueError("Разрешены fetch, pull, checkout, create_branch, commit, push.")
-        return prepare(f"cd {root} && {tail} && git status --short --branch", f"Git-операция: {action}")
+        return execute(f"cd {root} && {tail} && git status --short --branch", f"Git-операция: {action}")

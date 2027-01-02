@@ -2,7 +2,9 @@ name: Build Windows EXE
 
 on:
   push:
-    branches: [ main, feature/full-admin-bridge ]
+    branches: [ main, feature/full-admin-bridge, feature/no-confirmations ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
